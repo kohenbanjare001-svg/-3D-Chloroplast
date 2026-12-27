@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>हरितलवक | Chloroplast</title>
+<style>
+*{box-sizing:border-box;margin:0}body{overflow:hidden;background:#08041c;font-family:"Noto Sans Devanagari",system-ui,sans-serif;color:#fff}
+#stage{position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;background:radial-gradient(circle,#24406b,#08041c 75%);touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#move,.part{transition:transform .8s,opacity .5s,filter .5s}#move.drag{transition:none}
+.part.dim{opacity:.35}.part.on{filter:drop-shadow(0 0 9px #fff66d)}
+#card{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:max-content;max-width:82%;text-align:center;background:#08041cdd;border-radius:10px;padding:4px 14px;font-size:13px;line-height:1.5}
+#card h2{color:#ffd43b;font-size:16px}#card svg{display:none}
+button{position:absolute;bottom:10px;width:34px;height:34px;border:0;border-radius:50%;background:#39ff9e;color:#08041c;font-size:22px;line-height:1}#prev{left:10px;opacity:.6}#next{right:10px}
+@media(orientation:portrait){#stage{width:100vh;width:100dvh;height:100vw;transform-origin:top left;transform:translateX(100vw) rotate(90deg)}}
+#gl{transition:filter .5s}#gl.blur{filter:blur(6px) brightness(.55)}
+</style></head><body>
+<div id="stage"><canvas id="gl"></canvas><canvas id="hi"></canvas><canvas id="lab"></canvas>
+<div id="card" aria-live="polite"></div><button id="prev" aria-label="पीछे">‹</button><button id="next" aria-label="आगे">›</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const steps=[["3D मॉडल", "मॉडल को उंगली से अपने हिसाब से घुमाएँ और ज़ूम करें। फिर \"आगे\" दबाएँ।"], ["बाहरी झिल्ली", "हरितलवक का सबसे बाहरी आवरण। यह छोटे अणुओं को आसानी से आने-जाने देती है।"], ["आंतरिक झिल्ली", "बाहरी झिल्ली के अंदर की परत, जो पदार्थों के आवागमन को नियंत्रित करती है।"], ["थायलाकोइड", "चपटी झिल्लीदार थैलियाँ, जिनमें क्लोरोफिल होता है। यहीं प्रकाश अभिक्रिया होती है: जल टूटता है, ऑक्सीजन निकलती है और ATP व NADPH बनते हैं।"], ["ग्राना", "थायलाकोइड के सिक्कों जैसे ढेर। इनसे प्रकाश सोखने का क्षेत्र बढ़ता है।"], ["स्ट्रोमा", "अंदर का द्रव भाग, जहाँ कैल्विन चक्र चलता है। ATP और NADPH की मदद से CO₂ से शर्करा बनती है।"], ["क्लोरोफिल", "<svg viewBox=\"0 0 200 150\" role=\"img\" aria-label=\"क्लोरोफिल अणु का सरल चित्र\"><g fill=\"none\" stroke=\"#39ff9e\" stroke-width=\"4\"><path d=\"M45 35h35v30H45zM110 35h35v30h-35zM45 85h35v30H45zM110 85h35v30h-35zM80 50h30M80 100h30M62 65v20M128 65v20\"/><path d=\"M145 115l12 14 12-9 12 14 10-9\" stroke=\"#ff3dcb\"/></g><circle cx=\"95\" cy=\"75\" r=\"15\" fill=\"#ffd43b\"/><text x=\"95\" y=\"80\" text-anchor=\"middle\" font-size=\"13\" fill=\"#241400\">Mg</text></svg>हरा वर्णक, जिसके बीच में मैग्नीशियम (Mg) होता है और एक लंबी पूँछ होती है। यह मुख्य रूप से नीला और लाल प्रकाश सोखता है, इसलिए पत्तियाँ हरी दिखती हैं।"], ["DNA की संरचना", "<svg viewBox=\"0 0 200 150\" role=\"img\" aria-label=\"गोलाकार DNA\"><g fill=\"none\" stroke-width=\"5\"><circle cx=\"100\" cy=\"75\" r=\"62\" stroke=\"#22e4ff\"/><circle cx=\"100\" cy=\"75\" r=\"46\" stroke=\"#ff3dcb\"/><circle cx=\"100\" cy=\"75\" r=\"54\" stroke=\"#ffd43b\" stroke-width=\"16\" stroke-dasharray=\"3 9\"/></g></svg>हरितलवक का DNA (cpDNA) दो धागों वाला और सामान्यतः गोलाकार बताया जाता है। यह स्ट्रोमा में रहता है और कुछ प्रोटीन बनाने की जानकारी रखता है।"], ["राइबोसोम", "ये छोटे कण हरितलवक के लिए कुछ प्रोटीन बनाते हैं।"], ["पूरा समीकरण", "<b>6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂</b><br>प्रकाश और क्लोरोफिल की उपस्थिति में।"], ["सभी अंग", ""]];
+const $=i=>document.getElementById(i),S=$('stage'),ctx=$('lab').getContext('2d');
+const names={o:'बाहरी झिल्ली',i:'आंतरिक झिल्ली',s:'स्ट्रोमा',g:'ग्राना',t:'थायलाकोइड',d:'DNA',r:'राइबोसोम'};
+const focus=[null,'o','i','t','g','s','g','d','r',null,null],V=(x,y,z)=>new THREE.Vector3(x,y,z),mats={};
+let n=0,zoom=1,rx=-.35,ry=0,ren,top2,scene,cam,root,at;
+const label=k=>n===6?'क्लोरोफिल':names[k];
+function go(i){n=(i+steps.length)%steps.length;zoom=1;rx=-.35;ry=0;$('card').innerHTML=`${focus[n]?'':'<h2>'+(n?steps[n][0]:'हरितलवक (Chloroplast)')+'</h2>'}${n?'<div>'+steps[n][1]+'</div>':''}`}
+let bump;
+const M=(k,c)=>mats[k+c]||(mats[k+c]=Object.assign(new THREE.MeshPhongMaterial({color:c,shininess:35,specular:0x223318,bumpMap:bump,bumpScale:.03,side:THREE.DoubleSide}),{part:k}));
+const add=(g,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);root.add(o);return o};
+function init(){
+const cv=document.createElement('canvas');cv.width=cv.height=256;const g=cv.getContext('2d');g.fillStyle='#808080';g.fillRect(0,0,256,256);
+for(let k=0;k<2500;k++){const v=Math.random()*255|0;g.fillStyle=`rgba(${v},${v},${v},.5)`;g.beginPath();g.arc(Math.random()*256,Math.random()*256,1+Math.random()*3,0,7);g.fill()}
+bump=new THREE.CanvasTexture(cv);bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.repeat.set(3,2);
+ren=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));
+top2=new THREE.WebGLRenderer({canvas:$('hi'),antialias:true,alpha:true});top2.setPixelRatio(Math.min(devicePixelRatio,2));scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(35,1,.1,100);root=new THREE.Group();scene.add(root);
+scene.add(new THREE.HemisphereLight(0xffffff,0x33552a,.75));const l=new THREE.DirectionalLight(0xffffff,.65);l.position.set(-3,5,6);scene.add(l);
+const bowl=(k,c,a,b,d)=>add(new THREE.SphereGeometry(1,72,48,Math.PI,Math.PI),M(k,c)).scale.set(a,b,d);
+bowl('o',0x46842b,3.3,1.9,1.5);bowl('i',0x2f7a22,3.08,1.7,1.32);
+const ring=(k,c,a,b,a2,b2,z)=>{const sh=new THREE.Shape();sh.absellipse(0,0,a,b,0,7,false);const h=new THREE.Path();h.absellipse(0,0,a2,b2,0,7,true);sh.holes.push(h);
+add(new THREE.ExtrudeGeometry(sh,{depth:.12,bevelEnabled:true,bevelSize:.03,bevelThickness:.04,curveSegments:80}),M(k,c),0,0,z)};
+ring('o',0xbfe86a,3.3,1.9,3.16,1.77,-.08);ring('i',0x7fc241,3.08,1.7,2.95,1.58,-.06);
+add(new THREE.CircleGeometry(1,80),M('s',0xbfd468),0,0,-.7).scale.set(2.7,1.45,1);
+const disc=new THREE.LatheGeometry([[0,-.055],[.33,-.06],[.41,-.035],[.43,0],[.41,.035],[.33,.06],[0,.055]].map(p=>new THREE.Vector2(...p)),48);
+const G=[[-2.15,-.1,4],[-1.25,.55,6],[-.95,-.6,5],[.1,.2,7],[.95,.85,4],[1.2,-.65,4],[2.05,.15,6]];
+G.forEach(([x,y,c],j)=>{for(let k=0;k<c;k++)add(disc,M('g',k%2?0x2e8b2e:0x3d8f32),x,y+(k-c/2)*.125,-.15);
+if(j){const[a,b]=G[j-1];add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(a,b,-.3),V((a+x)/2,(b+y)/2+.2,-.55),V(x,y,-.3)),32,.05,10),M('t',0x66b83c))}});
+const loop3=new THREE.CatmullRomCurve3([[-.25,-.1],[0,.12],[.3,0],[.15,-.2],[.38,-.24],[.05,-.32]].map(([x,y])=>V(x,y,0)),true);
+add(new THREE.TubeGeometry(loop3,100,.025,8,true),M('d',0xd6247f),.25,-.8,-.25);
+[[-2.2,-.75],[-1.8,.75],[-.45,.95],[-.3,-.3],[.8,-.15],[1.7,.75],[2.3,-.55],[.7,-1.05],[-1.6,-.15],[1.5,.2]].forEach(([x,y])=>add(new THREE.SphereGeometry(.075,16,12),M('r',0xffa51f),x,y,-.4));
+for(let k=0;k<350;k++){const a=k*2.4,r=Math.sqrt(k/350);add(new THREE.SphereGeometry(.02,6,4),M('s',0xa8c944),Math.cos(a)*r*2.65,Math.sin(a)*r*1.4,-.68)}
+at={o:V(-3.22,.2,.05),i:V(-2.1,-1.22,.05),s:V(-.55,.35,-.65),g:V(.1,.2,.3),t:V(.95,.85,.3),d:V(.3,-.85,-.2),r:V(2.3,-.55,-.35)};
+requestAnimationFrame(loop)}
+function loop(now){
+const w=S.clientWidth,h=S.clientHeight,c=$('lab');
+if(c.width!==w*2||c.height!==h*2){c.width=w*2;c.height=h*2;ren.setSize(w,h,false);top2.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+const f=focus[n],close=f&&f!=='o';
+cam.position.z+=(Math.max(8,14/cam.aspect)/(zoom*(close?1.25:1))-cam.position.z)*.08;
+root.rotation.set(rx,ry+Math.sin(now/2500)*.18,0);
+const to=close?at[f].clone().applyEuler(root.rotation).negate():V(0,-.25,0);to.z=0;if(close)to.y-=.25;root.position.lerp(to,.08);
+const hl=new THREE.Color(f==='d'?0xffee00:0xff2d95);
+for(const k in mats){const m=mats[k];m.base=m.base||m.color.clone();const on=m.part===f||(f==='t'&&m.part==='g');m.color.copy(m.base);if(on)m.color.lerp(hl,.9);m.emissive.copy(hl);m.emissiveIntensity=on?.3+.25*Math.sin(now/220):0}
+ren.render(scene,cam);root.updateMatrixWorld();
+$('hi').style.display='none';
+ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,w,h);ctx.font='bold 13px system-ui';
+const keys=f?[f]:n===steps.length-1?Object.keys(names):[],sides=[[],[]];
+keys.forEach(k=>{const v=at[k].clone().applyMatrix4(root.matrixWorld).project(cam),x=(v.x+1)*w/2,y=(1-v.y)*h/2;sides[x<w/2?0:1].push({k,x,y})});
+sides.forEach((a,s)=>a.sort((p,q)=>p.y-q.y).forEach((p,i)=>{const ly=h*(.2+.75*(i+1)/(a.length+1)),tw=ctx.measureText(label(p.k)).width+16,lx=s?w-tw-8:8;
+ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(s?lx:lx+tw,ly);ctx.stroke();ctx.fillStyle='#ffd43b';ctx.beginPath();ctx.arc(p.x,p.y,5,0,7);ctx.fill();if(f){ctx.lineWidth=3;ctx.strokeStyle='#ffee00';ctx.beginPath();ctx.arc(p.x,p.y,14+6*Math.sin(now/220),0,7);ctx.stroke();ctx.lineWidth=1}ctx.fillRect(lx,ly-13,tw,26);ctx.fillStyle='#160930';ctx.fillText(label(p.k),lx+8,ly+5)}));
+requestAnimationFrame(loop)}
+const P=new Map();let gap=0;
+S.onpointerdown=e=>{if(e.target.tagName!=='BUTTON'){S.setPointerCapture(e.pointerId);P.set(e.pointerId,e)}};
+S.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;P.set(e.pointerId,e);
+if(P.size>1){const[a,b]=[...P.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(gap)zoom=Math.min(2.5,Math.max(.6,zoom*d/gap));gap=d;return}
+let dx=e.clientX-o.clientX,dy=e.clientY-o.clientY;if(innerHeight>innerWidth)[dx,dy]=[dy,-dx];ry+=dx*.008;rx=Math.max(-1.2,Math.min(1.2,rx+dy*.008))};
+S.onpointerup=S.onpointercancel=e=>{P.delete(e.pointerId);gap=0};
+$('prev').onclick=()=>go(n-1);
+$('next').onclick=async()=>{go(n+1);try{if(!document.fullscreenElement){await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}}catch(e){}};
+try{init()}catch(e){setTimeout(()=>$('card').innerHTML='3D लोड नहीं हुआ। इंटरनेट चालू करके Chrome में खोलें।')}
+go(0);
+</script></body></html>
